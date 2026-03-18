@@ -28,6 +28,36 @@ p1 + p2
 ## -----------------------------------------------------------------------------
 p2 + scale_x_break(c(18, 21))
 
+## ----fig.width=8, fig.height=6------------------------------------------------
+set.seed(2023-01-01)
+df <- data.frame(
+    x = c(rnorm(50, 5, 1), rnorm(10, 50, 2)),
+    y = c(rnorm(50, 10, 2), rnorm(10, 100, 5)),
+    group = c(rep("Cluster 1", 50), rep("Cluster 2", 10))
+)
+
+ggplot(df, aes(x, y, color = group)) + 
+    geom_point(size = 3) +
+    scale_x_break(c(10, 45)) + 
+    scale_y_break(c(20, 90)) +
+    theme_bw() +
+    theme(legend.position = "top")
+
+## ----fig.width=8, fig.height=6------------------------------------------------
+ggplot(df, aes(x, y, color = group)) + 
+    geom_point(size = 3) +
+    scale_x_break(c(10, 20)) + 
+    scale_x_break(c(30, 45)) + 
+    scale_y_break(c(20, 40)) + 
+    scale_y_break(c(60, 90)) +
+    theme_bw() +
+    theme(legend.position = "top")
+
+## ----fig.width=8, fig.height=4------------------------------------------------
+ggplot(mpg, aes(displ, hwy)) +
+    geom_point() +
+    scale_x_break(c(3, 4), symbol = "slash")
+
 ## -----------------------------------------------------------------------------
 p1 + scale_x_break(c(7, 17), scales = 1.5) + scale_x_break(c(18, 21), scales=2)
 
