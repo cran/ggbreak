@@ -35,6 +35,20 @@ ggplot_add.wrap_params <- function(object, plot, ...){
 #' @method ggplot_add ggcut_params
 #' @export
 ggplot_add.ggcut_params <- function(object, plot, ...){
+    ## A cut is stored as a single attribute, so a second cut on the other axis
+    ## would replace the first one and the plot would come out cut on one axis
+    ## only, without a word about the cut that was dropped.  A break does keep
+    ## both axes (`axis_break_x` and `axis_break_y` are separate), a cut does
+    ## not, see #31.
+    existing <- attr(plot, "axis_cut")
+    if (!is.null(existing) && !identical(existing$axis, object$axis)) {
+        abort(c(
+            paste0("`scale_", existing$axis, "_cut()` cannot be combined with ",
+                   "`scale_", object$axis, "_cut()`."),
+            i = paste0("Only one axis can be cut, and the second cut would ",
+                       "replace the first one.")
+        ))
+    }
     attr(plot, "axis_cut") <- object
     class(plot) <- c("ggcut", class(plot))
     return (plot)
@@ -71,7 +85,12 @@ ggplot_add.gg <- function(object, plot, ...){
     if (is.ggbreak(plot)){
         if (inherits(object, all_class_gg)){
             tmp <- class(plot)
-            plot <- .drop_class(plot, "ggbreak")
+            ## `is.ggbreak()` is TRUE for "ggbreak", "ggwrap" and "ggcut", so
+            ## all three have to go.  Dropping only "ggbreak" leaves a "ggwrap"
+            ## or "ggcut" object behind and `ggplot_add()` re-dispatches to this
+            ## method for ever: adding any coord, theme, scale, facet or layer
+            ## to a wrapped or cut plot used to die with a C stack overflow.
+            plot <- .drop_class(plot, c("ggbreak", "ggwrap", "ggcut"))
             plot <- ggplot_add(object, plot, ...)
             class(plot) <- tmp
             return(plot)

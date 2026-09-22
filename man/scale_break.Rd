@@ -11,7 +11,8 @@ scale_x_break(
   ticklabels = NULL,
   expand = TRUE,
   space = 0.1,
-  symbol = NULL
+  symbol = NULL,
+  bridge = FALSE
 )
 
 scale_y_break(
@@ -20,11 +21,16 @@ scale_y_break(
   ticklabels = NULL,
   expand = TRUE,
   space = 0.1,
-  symbol = NULL
+  symbol = NULL,
+  bridge = FALSE
 )
 }
 \arguments{
-\item{breaks}{break point}
+\item{breaks}{break point. For a discrete axis these are the names of two
+levels, and the levels lying strictly between them are dropped, so two
+adjacent levels only insert a gap. For a date or datetime axis they may be
+given as \code{Date}, as character or as numeric (days or seconds since the
+epoch) besides \code{POSIXct}.}
 
 \item{scales}{relative width or height of subplots,
 default is "fixed". If scale is 'free', all subplots have
@@ -44,6 +50,13 @@ the default of \code{ggplot2} (foregoing statement), and \code{FALSE} means no e
 \item{space}{the blank space among the subplots after break, default is 0.1 (cm).}
 
 \item{symbol}{the break symbol, default is NULL, could be 'slash'.}
+
+\item{bridge}{whether to draw the piece of a line that the break hides, so
+that a line crossing the break reads as one line instead of two, default is
+FALSE. Only the lines of \code{geom_line()}, \code{geom_path()} and
+\code{geom_step()} are bridged, and only for a single break on a continuous
+axis; a break on a discrete axis and a plot that is faceted along the broken
+axis are left alone.}
 }
 \value{
 gg object
@@ -52,7 +65,7 @@ gg object
 Set an axis break point for a 'gg' plot
 }
 \details{
-This scale function set an axis break point for a 'gg' plot. Either 'x' and 'y' axes are supported. The result is still a 'gg' object and user can progressively add layers to it.
+This scale function set an axis break point for a 'gg' plot. Either 'x' and 'y' axes are supported. The result is still a 'gg' object and user can progressively add layers to it. A plot can be broken on both axes (\code{scale_x_break()} with \code{scale_y_break()}), but a wrapping, breaking or cutting scale cannot be combined with a different one of them.
 }
 \examples{
 require(ggplot2 )
