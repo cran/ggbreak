@@ -131,8 +131,7 @@ render_dual_break <- function(x, axis_break_x, axis_break_y) {
                 plot = x,
                 col_type = col_type, row_type = row_type,
                 margin_x = margin_x, margin_y = margin_y,
-                rev_x = rng_x$flagrev, rev_y = rng_y$flagrev,
-                symbol_x = xb$symbol, symbol_y = yb$symbol
+                rev_x = rng_x$flagrev, rev_y = rng_y$flagrev
             )
 
             plots[[idx]] <- suppressMessages(
@@ -159,16 +158,16 @@ render_dual_break <- function(x, axis_break_x, axis_break_y) {
     totallabs$y <- NULL
 
     g <- blank_patch_background(g)
+    ## the x breaks separate the columns of the grid, the y breaks its rows
+    ## (every cell is drawn with `coord_cartesian()`), see #87
+    gaps <- c(if (!is.null(xb$symbol)) "col", if (!is.null(yb$symbol)) "row")
+    g <- add_break_marks(g, x, gaps)
     hl <- hoist_bottom_axis_title(g, x, newxlab)
     g <- hl$plot
     newxlab <- hl$label
 
     g <- ggplotify::as.ggplot(g) + xlab(newxlab) + ylab(newylab)
     g <- set_label(g, totallabs = totallabs, p2 = x)
-
-    # if (!is.null(axis_break_x$symbol) || !is.null(axis_break_y$symbol)) {
-    #     g <- add_symbol_annotation(g, axis_break_x, axis_break_y, margin_x, margin_y, rng_x, rng_y, nx, ny, "dual")
-    # }
 
     return(g)
 }
@@ -201,14 +200,14 @@ render_discrete_break <- function(x, axis_break){
         axis    = axis,
         idx     = idx,
         margin  = axis_breaks$space,
-        symbol  = axis_breaks$symbol,
+        marks   = !is.null(axis_breaks$symbol),
         relrange = discrete_relative_range(idx, axis_breaks$scales)
     )
 }
 
 ## Lay out the panels of a discrete axis.  `idx` holds, for every panel, the
 ## positions of the levels it shows, in the order in which they are drawn.
-render_discrete_panels <- function(x, axis, idx, margin, symbol, relrange){
+render_discrete_panels <- function(x, axis, idx, margin, marks = FALSE, relrange){
     nbreaks <- length(idx)
     levels <- ggrange2(plot = x, var = axis)$axis_range
     coord_fun <- check_coord_flip(plot = x)
@@ -224,7 +223,7 @@ render_discrete_panels <- function(x, axis, idx, margin, symbol, relrange){
         suppressMessages(
             split_discrete_scale(levels[idx[[i]]], plot = x, axis = axis) +
             subplot_theme(plot = x, axis = axis, type = type, margin = margin,
-                          rev = "", symbol = symbol)
+                          rev = "")
         )
     })
 
@@ -250,7 +249,11 @@ render_discrete_panels <- function(x, axis, idx, margin, symbol, relrange){
     ## one that crosses a break interval, but there is nothing to read the
     ## hidden piece off here: the levels of a window are subset, so the line of a
     ## panel stops at its own levels and never reaches the edge, see #33
-    g <- set_label(as.ggplot(blank_patch_background(pg)), totallabs = totallabs, p2 = x)
+    pg <- blank_patch_background(pg)
+    if (marks) {
+        pg <- add_break_marks(pg, x, if (vertical) "row" else "col")
+    }
+    g <- set_label(as.ggplot(pg), totallabs = totallabs, p2 = x)
     return(g)
 }
 ## Start a new page *before* the subplots are built.
@@ -277,10 +280,10 @@ newpage_if_recording <- function(recording) {
 ##
 ## The nested path returns the figure already assembled as a gtable, because
 ## `patchwork` cannot line the pieces up, see `nest_facet_windows()`.
-assemble_windows <- function(gglist, sizes, along, legendpos) {
-    nest <- nest_facet_windows(gglist, sizes, along)
+assemble_windows <- function(gglist, sizes, along, legendpos, marks = FALSE) {
+    nest <- nest_facet_windows(gglist, sizes, along, marks = marks)
     if (!is.null(nest)) {
-        return(list(plot = nest$plot, guide = nest$guide))
+        return(list(plot = nest$plot, guide = nest$guide, nested = TRUE))
     }
     pg <- if (along == "row") {
         plot_list(gglist = setNames(gglist, NULL), ncol = 1, heights = sizes,
@@ -289,7 +292,7 @@ assemble_windows <- function(gglist, sizes, along, legendpos) {
         plot_list(gglist = setNames(gglist, NULL), nrow = 1, widths = sizes,
                   guides = 'collect', output = "patchwork")
     }
-    list(plot = pg & legendpos, guide = NULL)
+    list(plot = pg & legendpos, guide = NULL, nested = FALSE)
 }
 
 #' @method grid.draw ggbreak
@@ -341,6 +344,7 @@ grid.draw.ggbreak <- function(x, recording = TRUE) {
     scales <- axis_breaks$scales
     ticklabs <- axis_breaks$ticklabs
     bridge <- axis_breaks$bridge
+    marks <- !is.null(axis_breaks$symbol)
     res <- combine_range(breaks, rng, scales, ticklabs)
     breaks <- res$breaks
     scales <- res$scales
@@ -352,9 +356,9 @@ grid.draw.ggbreak <- function(x, recording = TRUE) {
         x <- .remove_axis_lab(x, totallabs)
     }
     nbreaks <- length(breaks)
-    subplottheme1 <- subplot_theme(plot=x, axis=axis, type="first", margin = margin, rev = rng$flagrev, symbol = axis_breaks$symbol)
-    subplottheme2 <- subplot_theme(plot=x, axis=axis, type="other", margin = margin, rev = rng$flagrev, symbol = axis_breaks$symbol)
-    subplottheme3 <- subplot_theme(plot=x, axis=axis, type="last", margin = margin, rev = rng$flagrev, symbol = axis_breaks$symbol)
+    subplottheme1 <- subplot_theme(plot=x, axis=axis, type="first", margin = margin, rev = rng$flagrev)
+    subplottheme2 <- subplot_theme(plot=x, axis=axis, type="other", margin = margin, rev = rng$flagrev)
+    subplottheme3 <- subplot_theme(plot=x, axis=axis, type="last", margin = margin, rev = rng$flagrev)
     coord_fun <- check_coord_flip(plot=x)
     ## the limits of the axis that is *not* being broken, #59
     otherlim <- other_axis_limits(x, axis)
@@ -449,13 +453,14 @@ grid.draw.ggbreak <- function(x, recording = TRUE) {
         
         aw <- if (coord_fun == "coord_flip") {
             assemble_windows(c(list(pp2), rev(pp1), list(p1)),
-                             c(rev(relrange[-1]), relrange[1]), "row", legendpos)
+                             c(rev(relrange[-1]), relrange[1]), "row", legendpos, marks)
         } else {
-            assemble_windows(c(list(p1), pp1, list(pp2)), relrange, "col", legendpos)
+            assemble_windows(c(list(p1), pp1, list(pp2)), relrange, "col", legendpos, marks)
         }
         along <- if (coord_fun == "coord_flip") "row" else "col"
         g <- aw$plot
         facet_guide <- aw$guide
+        nested <- aw$nested
     } else {
         breaks <- rev(breaks)
         ticklabs <- rev(ticklabs)
@@ -506,14 +511,15 @@ grid.draw.ggbreak <- function(x, recording = TRUE) {
         }
         
         aw <- if (coord_fun == "coord_flip") {
-            assemble_windows(c(list(p1), rev(pp1), list(pp2)), relrange, "col", legendpos)
+            assemble_windows(c(list(p1), rev(pp1), list(pp2)), relrange, "col", legendpos, marks)
         } else {
             assemble_windows(c(list(pp2), pp1, list(p1)),
-                             c(rev(relrange[-1]), relrange[1]), "row", legendpos)
+                             c(rev(relrange[-1]), relrange[1]), "row", legendpos, marks)
         }
         along <- if (coord_fun == "coord_flip") "col" else "row"
         g <- aw$plot
         facet_guide <- aw$guide
+        nested <- aw$nested
     }
 
     totallabs$x <- NULL
@@ -525,8 +531,13 @@ grid.draw.ggbreak <- function(x, recording = TRUE) {
     ## the assembled figure as `patchwork` hands it over, and the nested facet
     ## path is left alone: there the windows are bound into a facet grid instead
     ## of being stacked, so the two ends of a line are not across from each other
-    if (bridge && is.null(facet_guide)) {
+    if (bridge && !nested) {
         g <- add_line_bridges(g, along)
+    }
+    ## break marks go in the same cells; a nested facet grid has drawn its own,
+    ## one facet at a time, because its gaps between facets are not breaks (#87)
+    if (marks && !nested) {
+        g <- add_break_marks(g, x, along)
     }
     if (!is.null(facet_guide)) {
         g <- add_facet_guide_box(g, facet_guide)
@@ -547,10 +558,6 @@ grid.draw.ggbreak <- function(x, recording = TRUE) {
          )
 
     g <- set_label(g, totallabs = totallabs, p2 = x)
-
-    # if (!is.null(axis_breaks$symbol)) {
-    #     g <- add_symbol_annotation(g, axis_breaks, NULL, margin, NULL, rng, NULL, nbreaks + 1, 1, axis)
-    # }
 
     if (recording){
         grid::grid.draw(drawable_grob(g))
@@ -648,7 +655,7 @@ grid.draw.ggcut <- function(x, recording=TRUE){
         relrange <- discrete_cut_relative_range(idx, axis_cut$which, axis_cut$scales)
         g <- render_discrete_panels(x = x, axis = axis, idx = idx,
                                     margin = axis_cut$space,
-                                    symbol = NULL, relrange = relrange)
+                                    relrange = relrange)
         if (recording){
             grid::grid.draw(drawable_grob(g))
         }

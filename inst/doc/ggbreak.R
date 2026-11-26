@@ -98,6 +98,21 @@ pg <- p +
   scale_y_break(c(19, 21), scales="free")
 print(pg)
 
+## ----message=FALSE, fig.width=6, fig.height=5---------------------------------
+d2 <- data.frame(
+  x   = rep(1:4, 4),
+  y   = c(10, 50, 80, 300, 20, 60, 90, 250,
+          15, 40, 70, 400, 5, 30, 95, 350),
+  row = rep(c("A", "B"), each = 8),
+  col = rep(rep(c("C", "D"), each = 4), 2)
+)
+
+ggplot(d2, aes(x, y)) +
+  geom_point() +
+  facet_grid(row ~ col) +
+  scale_y_break(c(100, 200), scales = 0.25, symbol = "slash") +
+  theme_bw()
+
 ## ----message=FALSE------------------------------------------------------------
 pg <- pg + aes(fill=group) + theme(legend.position = "bottom")
 print(pg)
